@@ -1,0 +1,10 @@
+node_modules
+dist
+.env
+.env.local
+.vercel
+.DS_Store
+.bkit
+.claude
+요구사항_기록.md
+로드맵.md
