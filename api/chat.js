@@ -54,9 +54,10 @@ async function chat(body) {
 }
 
 async function callGemini(payload) {
-  const r = await fetch(`${GEMINI_URL}?key=${process.env.GEMINI_API_KEY}`, {
+  // 키는 쿼리스트링 대신 헤더로 — URL 로깅 경로에 키가 남지 않게
+  const r = await fetch(GEMINI_URL, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
     body: JSON.stringify(payload),
   })
   if (!r.ok) throw new Error(`Gemini ${r.status}: ${(await r.text()).slice(0, 300)}`)
