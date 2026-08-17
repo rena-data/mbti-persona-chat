@@ -43,7 +43,7 @@ export default function App() {
 
   switch (state.phase) {
     case 'diagnosis':
-      return <DiagnosisScreen state={state} update={update} />
+      return <DiagnosisScreen state={state} update={update} onExit={() => update({ phase: 'intro' })} />
     case 'result':
       return (
         <ResultCard
@@ -84,7 +84,7 @@ export default function App() {
             수다 떨며 강점 코칭까지 받아보세요.
           </p>
           <button className="primary" onClick={() => update({ phase: 'diagnosis' })}>
-            대화로 시작하기
+            {state.askedIds.length > 0 ? '진단 이어서 하기' : '대화로 시작하기'}
           </button>
           <p className="hint">답변은 이 브라우저에만 저장돼요.</p>
         </div>

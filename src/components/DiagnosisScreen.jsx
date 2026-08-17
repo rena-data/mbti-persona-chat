@@ -7,7 +7,7 @@ import { CHOICE_CONFIDENCE, applyAnswer, nextQuestion, estimateTotal, deriveType
 const GREETING =
   '안녕! 나는 대화로 성격 유형을 알아봐주는 친구야 🙂 딱딱한 검사 대신, 내가 묻는 말에 더 가까운 쪽을 골라주면 돼!'
 
-export default function DiagnosisScreen({ state, update }) {
+export default function DiagnosisScreen({ state, update, onExit }) {
   const [typing, setTyping] = useState(false)
 
   // 첫 진입: 인사 + 첫 질문
@@ -73,6 +73,9 @@ export default function DiagnosisScreen({ state, update }) {
   return (
     <div className="screen">
       <header className="topbar">
+        <button className="back" onClick={onExit} aria-label="처음으로">
+          ‹
+        </button>
         <span className="topbar-title">💬 대화로 진단 중</span>
         <ProgressBar done={state.answers.length} total={estimateTotal(state.askedIds, state.scores)} />
       </header>
