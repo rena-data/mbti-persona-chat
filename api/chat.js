@@ -10,6 +10,11 @@ const str = (v, max) => (typeof v === 'string' ? v.slice(0, max).trim() : '')
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' })
+  // 남용 방어: ALLOWED_ORIGIN 설정 시 같은 사이트 요청만 허용 (미설정이면 통과 — 로컬 무마찰)
+  // ponytail: 진짜 rate limit은 인프라 필요 — 배포 후 비용 이슈 생기면 Vercel WAF/Upstash 고려
+  const allowed = process.env.ALLOWED_ORIGIN
+  if (allowed && !(req.headers.origin || '').startsWith(allowed))
+    return res.status(403).json({ error: 'forbidden origin' })
   const { task } = req.body || {}
   try {
     if (task === 'chat') return res.status(200).json(await chat(req.body))
