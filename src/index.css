@@ -43,6 +43,7 @@ button {
 /* ---------- 화면 셸 ---------- */
 .screen {
   width: min(520px, 100vw);
+  height: 100vh; /* 100dvh 미지원 구형 브라우저 폴백 */
   height: 100dvh;
   display: flex;
   flex-direction: column;
@@ -291,6 +292,7 @@ button {
 /* ---------- 카드 (인트로/결과/선택/홈) ---------- */
 .card {
   width: min(520px, 100vw);
+  min-height: 100vh; /* 100dvh 폴백 */
   min-height: 100dvh;
   background: var(--surface);
   padding: 40px 28px calc(40px + env(safe-area-inset-bottom));
