@@ -12,6 +12,7 @@ export const initialState = {
   persona: null, // {type, kind: 'same'|'match'}
   personaMessages: [], // [{role:'user'|'model', text}]
   intimacyTurns: 0,
+  aspectHistory: [], // 최근 코칭 받은 관점 (최대 5개)
 }
 
 export function loadState() {

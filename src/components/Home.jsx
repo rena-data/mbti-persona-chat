@@ -24,6 +24,9 @@ export default function Home({ state, onContinue, onRepick, onRestart }) {
           </div>
         </div>
       )}
+      {state.aspectHistory?.length > 0 && (
+        <p className="hint">최근 코칭 받은 관점: {[...new Set(state.aspectHistory)].slice(-3).join(' · ')}</p>
+      )}
       <div className="home-actions">
         {p && (
           <button className="primary" onClick={onContinue}>

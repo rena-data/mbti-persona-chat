@@ -37,6 +37,7 @@ export default function PersonaChatScreen({ state, update, onHome }) {
   }
 
   function pickAspect(aspect) {
+    update({ aspectHistory: [...(state.aspectHistory || []), aspect].slice(-5) })
     send(`「${aspect}」 관점에서 내 유형(${state.mbti})은 어떤 편이야? 강점으로 키울 수 있는 팁도 알려줘!`)
   }
 
