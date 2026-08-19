@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { initialState, loadState, saveState, resetState } from './lib/storage.js'
+import { initialState, intimacyLevel, loadState, saveState, resetState } from './lib/storage.js'
 import { axisConfidence } from './lib/diagnosis.js'
 import { PERSONAS } from './lib/personas.js'
 import DiagnosisScreen from './components/DiagnosisScreen.jsx'
@@ -17,6 +17,13 @@ export default function App() {
   })
 
   useEffect(() => saveState(state), [state])
+
+  // phase를 URL 경로로 반영 — 배포 후 Vercel Analytics 페이지뷰로 완주율 퍼널 측정용 (기획서 KPI)
+  useEffect(() => {
+    const path = state.phase === 'intro' ? '/' : `/${state.phase}`
+    if (window.location.pathname !== path) window.history.replaceState(null, '', path)
+  }, [state.phase])
+
   const update = (patch) => setState((s) => ({ ...s, ...patch }))
 
   // 진단 상태만 초기화하고 재진단 (페르소나·친밀도는 유지)
@@ -30,7 +37,9 @@ export default function App() {
     const hello =
       o.kind === 'same'
         ? `안녕! 나는 ${p.name}, 너랑 같은 ${o.type}야 ${p.emoji} 같은 유형끼리 통하는 거, 지금부터 확인해보자 ㅎㅎ`
-        : `안녕! 나는 ${p.name}, ${o.type}야 ${p.emoji} 우리가 궁합 짝꿍이라며? 나랑 너는 어디가 잘 맞는지 궁금하다!`
+        : o.kind === 'match'
+          ? `안녕! 나는 ${p.name}, ${o.type}야 ${p.emoji} 우리가 궁합 짝꿍이라며? 나랑 너는 어디가 잘 맞는지 궁금하다!`
+          : `안녕! 나는 ${p.name}, ${o.type}야 ${p.emoji} 새로운 유형 친구가 궁금해서 왔구나? 잘 왔어, 반가워!`
     update({
       persona: { type: o.type, kind: o.kind },
       personaMessages: [
@@ -55,7 +64,14 @@ export default function App() {
         />
       )
     case 'personaPick':
-      return <PersonaPicker mbti={state.mbti} onPick={pickPersona} onRetry={retryDiagnosis} />
+      return (
+        <PersonaPicker
+          mbti={state.mbti}
+          onPick={pickPersona}
+          onRetry={retryDiagnosis}
+          level={intimacyLevel(state.intimacyTurns)}
+        />
+      )
     case 'personaChat':
       return <PersonaChatScreen state={state} update={update} onHome={() => update({ phase: 'home' })} />
     case 'home':
