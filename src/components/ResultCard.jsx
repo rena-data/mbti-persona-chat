@@ -1,9 +1,25 @@
+import { useState } from 'react'
 import { AXES } from '../lib/questions.js'
 import { PERSONAS } from '../lib/personas.js'
 
 // 결과: 유형 + 해석 + 근거(답변 인용) + 축별 확신도 — 설계서 §4 "신뢰 주는 결과"
 export default function ResultCard({ mbti, confidence, answers, onNext, onRetry }) {
   const p = PERSONAS[mbti]
+  const [copied, setCopied] = useState(false)
+
+  // ponytail: 이미지 카드 대신 Web Share/클립보드 — 이미지 생성은 반응 보고 추가
+  function share() {
+    const text = `수다 떨듯 대화로 알아본 내 MBTI는 ${mbti}! 너도 해봐 👀`
+    const url = window.location.origin
+    if (navigator.share) {
+      navigator.share({ title: 'MBTI Persona Chat', text, url }).catch(() => {})
+    } else if (navigator.clipboard) {
+      navigator.clipboard.writeText(`${text} ${url}`).then(() => {
+        setCopied(true)
+        setTimeout(() => setCopied(false), 1500)
+      })
+    }
+  }
   return (
     <div className="card result">
       <p className="result-eyebrow">대화로 알아본 너의 유형은</p>
@@ -44,6 +60,9 @@ export default function ResultCard({ mbti, confidence, answers, onNext, onRetry 
 
       <button className="primary" onClick={onNext}>
         내 유형 친구 만나러 가기 →
+      </button>
+      <button className="secondary" onClick={share}>
+        {copied ? '복사됐어요! ✅' : '결과 공유하기'}
       </button>
       <button className="secondary" onClick={onRetry}>
         다시 테스트하기
