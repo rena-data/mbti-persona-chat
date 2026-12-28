@@ -1,0 +1,169 @@
+// HTML5 Canvas PNG 공유 카드 생성기 ($0 순수 클라이언트 렌더링)
+
+import { PERSONAS, getTemperament } from './personas.js'
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath()
+  ctx.moveTo(x + r, y)
+  ctx.lineTo(x + w - r, y)
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r)
+  ctx.lineTo(x + w, y + h - r)
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h)
+  ctx.lineTo(x + r, y + h)
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r)
+  ctx.lineTo(x, y + r)
+  ctx.quadraticCurveTo(x, y, x + r, y)
+  ctx.closePath()
+}
+
+function wrapText(ctx, text, maxWidth) {
+  const words = text.split(' ')
+  const lines = []
+  let line = ''
+  for (const w of words) {
+    const test = line ? `${line} ${w}` : w
+    if (ctx.measureText(test).width > maxWidth && line) {
+      lines.push(line)
+      line = w
+    } else {
+      line = test
+    }
+  }
+  if (line) lines.push(line)
+  return lines
+}
+
+export function renderShareCardCanvas({ mbti, details = [] }) {
+  const p = PERSONAS[mbti]
+  const temp = getTemperament(mbti)
+  const canvas = document.createElement('canvas')
+  canvas.width = 900
+  canvas.height = 1125
+  const ctx = canvas.getContext('2d')
+
+  // 배경
+  ctx.fillStyle = '#faf9f6'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+
+  // 상단 컬러 밴드
+  const grad = ctx.createLinearGradient(0, 0, 900, 320)
+  grad.addColorStop(0, temp.accent)
+  grad.addColorStop(1, temp.accentDeep)
+  ctx.fillStyle = grad
+  roundRect(ctx, 48, 48, 804, 340, 32)
+  ctx.fill()
+
+  // 기하학 장식 원/선
+  ctx.strokeStyle = 'rgba(255,255,255,0.18)'
+  ctx.lineWidth = 3
+  ctx.beginPath()
+  ctx.arc(740, 140, 90, 0, Math.PI * 2)
+  ctx.stroke()
+  ctx.beginPath()
+  ctx.arc(740, 140, 52, 0, Math.PI * 2)
+  ctx.stroke()
+
+  // 상단 배지
+  ctx.fillStyle = 'rgba(255,255,255,0.2)'
+  roundRect(ctx, 88, 88, 220, 42, 21)
+  ctx.fill()
+  ctx.fillStyle = '#ffffff'
+  ctx.font = '700 20px "Pretendard Variable", Pretendard, -apple-system, sans-serif'
+  ctx.fillText(`${temp.code} · ${temp.label}`, 112, 116)
+
+  // MBTI 대형 타이틀
+  ctx.fillStyle = '#ffffff'
+  ctx.font = '800 96px "Pretendard Variable", Pretendard, -apple-system, sans-serif'
+  ctx.fillText(mbti, 88, 245)
+
+  // 페르소나 부제
+  ctx.fillStyle = 'rgba(255,255,255,0.92)'
+  ctx.font = '600 28px "Pretendard Variable", Pretendard, -apple-system, sans-serif'
+  ctx.fillText(`AI 단짝 페르소나 · ${p.name}`, 88, 305)
+  ctx.font = '500 21px "Pretendard Variable", Pretendard, -apple-system, sans-serif'
+  ctx.fillStyle = 'rgba(255,255,255,0.78)'
+  ctx.fillText(temp.subtitle, 88, 344)
+
+  // 해석 본문 카드
+  ctx.fillStyle = '#ffffff'
+  roundRect(ctx, 48, 420, 804, 150, 24)
+  ctx.fill()
+  ctx.strokeStyle = '#e7e5e0'
+  ctx.lineWidth = 2
+  ctx.stroke()
+
+  ctx.fillStyle = '#1f2328'
+  ctx.font = '600 26px "Pretendard Variable", Pretendard, -apple-system, sans-serif'
+  const lines = wrapText(ctx, p.blurb, 720)
+  lines.slice(0, 3).forEach((ln, i) => {
+    ctx.fillText(ln, 88, 482 + i * 40)
+  })
+
+  // 4축 양극 스펙트럼 섹션
+  ctx.fillStyle = '#ffffff'
+  roundRect(ctx, 48, 600, 804, 390, 24)
+  ctx.fill()
+  ctx.strokeStyle = '#e7e5e0'
+  ctx.lineWidth = 2
+  ctx.stroke()
+
+  ctx.fillStyle = '#57606a'
+  ctx.font = '700 22px "Pretendard Variable", Pretendard, -apple-system, sans-serif'
+  ctx.fillText('4축 성향 스펙트럼', 88, 654)
+
+  details.forEach((d, idx) => {
+    const y = 716 + idx * 68
+    ctx.font = '800 26px "Pretendard Variable", Pretendard, -apple-system, sans-serif'
+    ctx.fillStyle = d.dominant === d.poles[0] && !d.uncertain ? temp.accent : '#8c959f'
+    ctx.fillText(d.poles[0], 88, y + 8)
+
+    ctx.fillStyle = d.dominant === d.poles[1] && !d.uncertain ? temp.accent : '#8c959f'
+    ctx.fillText(d.poles[1], 710, y + 8)
+
+    // 트랙
+    const tx = 136
+    const tw = 550
+    ctx.fillStyle = '#efede8'
+    roundRect(ctx, tx, y - 8, tw, 16, 8)
+    ctx.fill()
+
+    // 중앙선
+    ctx.fillStyle = '#c8c4bc'
+    ctx.fillRect(tx + tw / 2 - 1, y - 13, 2, 26)
+
+    // 마커
+    const mx = tx + (tw * d.position) / 100
+    ctx.fillStyle = temp.accent
+    ctx.beginPath()
+    ctx.arc(mx, y, 13, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#ffffff'
+    ctx.beginPath()
+    ctx.arc(mx, y, 5, 0, Math.PI * 2)
+    ctx.fill()
+
+    // 퍼센트
+    ctx.fillStyle = '#1f2328'
+    ctx.font = '700 22px "Pretendard Variable", Pretendard, -apple-system, sans-serif'
+    ctx.fillText(`${d.pct}%`, 756, y + 7)
+  })
+
+  // 하단 워터마크
+  ctx.fillStyle = '#7c7a74'
+  ctx.font = '600 20px "Pretendard Variable", Pretendard, -apple-system, sans-serif'
+  ctx.fillText('MBTI Persona Chat · 수다 떨듯 대화로 알아보는 내 성격 유형', 88, 1060)
+
+  return canvas
+}
+
+export function downloadShareCard({ mbti, details }) {
+  const canvas = renderShareCardCanvas({ mbti, details })
+  const url = canvas.toDataURL('image/png')
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `mbti-${mbti}-card.png`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  return url
+}
