@@ -16,10 +16,10 @@ import { AXES, SKELETON, SPARE_POOL, MAX_QUESTIONS, questionById } from '../src/
 import { CHARACTER_META } from '../src/components/PersonaEmblem.jsx'
 import { PERSONAS } from '../src/lib/personas.js'
 
-describe('진단 질문 데이터 무결성 (12문항 균형)', () => {
+describe('진단 질문 데이터 무결성 (12문항 × 4단계 뉘앙스 선택지)', () => {
   const allQuestions = [...SKELETON, ...Object.values(SPARE_POOL).flat()]
 
-  it('축당 3문항 총 12문항이 모두 2지선다이며 양극과 일치하고 가중치를 가진다', () => {
+  it('축당 3문항 총 12문항이 모두 4지선다(강함/부드러움 × 양극)이며 가중치를 가진다', () => {
     expect(SKELETON).toHaveLength(12)
     expect(allQuestions).toHaveLength(12)
     expect(MAX_QUESTIONS).toBe(12)
@@ -28,12 +28,18 @@ describe('진단 질문 데이터 무결성 (12문항 균형)', () => {
     }
     for (const q of allQuestions) {
       const { poles } = AXES.find((a) => a.key === q.axis)
-      expect(q.options).toHaveLength(2)
+      expect(q.options).toHaveLength(4)
       expect(q.weight).toBeGreaterThan(0.5)
-      expect(q.options.map((o) => o.pole).sort()).toEqual([...poles].sort())
+      const poleSet = [...new Set(q.options.map((o) => o.pole))].sort()
+      expect(poleSet).toEqual([...poles].sort())
+      for (const pole of poles) {
+        const forPole = q.options.filter((o) => o.pole === pole)
+        expect(forPole).toHaveLength(2)
+        expect(forPole.map((o) => o.intensity).sort((a, b) => a - b)).toEqual([0.55, 1.0])
+      }
       for (const o of q.options) {
-        expect(o.label.length).toBeGreaterThan(2)
-        expect(o.react.length).toBeGreaterThan(2)
+        expect(o.label.length).toBeGreaterThan(4)
+        expect(o.react.length).toBeGreaterThan(4)
       }
     }
   })
@@ -50,12 +56,22 @@ describe('진단 질문 데이터 무결성 (12문항 균형)', () => {
     expect(questionById('UNKNOWN-9')).toBeUndefined()
   })
 
-  it('16개 MBTI 유형 모두 고유 캐릭터 일러스트 메타(CHARACTER_META)를 가진다', () => {
+  it('16개 MBTI 유형 모두 고유 캐릭터 일러스트 메타(헤어·의상·표정·소품)를 가진다', () => {
+    const hairs = new Set()
+    const props = new Set()
     for (const t of Object.keys(PERSONAS)) {
-      expect(CHARACTER_META[t]).toBeTruthy()
-      expect(CHARACTER_META[t].hair).toBeTruthy()
-      expect(CHARACTER_META[t].prop).toBeTruthy()
+      const m = CHARACTER_META[t]
+      expect(m).toBeTruthy()
+      expect(m.hair).toBeTruthy()
+      expect(m.outfit).toBeTruthy()
+      expect(m.expr).toBeTruthy()
+      expect(m.prop).toBeTruthy()
+      expect(m.hairColor).toMatch(/^#/)
+      hairs.add(m.hair)
+      props.add(m.prop)
     }
+    expect(hairs.size).toBe(16)
+    expect(props.size).toBeGreaterThanOrEqual(14)
   })
 })
 
@@ -67,14 +83,15 @@ describe('진단 엔진 흐름 & 질문 분기', () => {
     let q
     while ((q = nextQuestion(asked, scores))) {
       asked.push(q.id)
-      scores = applyAnswer(scores, q.axis, target[q.axis], CHOICE_CONFIDENCE * q.weight)
+      const opt = q.options.find((o) => o.pole === target[q.axis] && o.intensity === STRONG_INTENSITY)
+      scores = applyAnswer(scores, q.axis, opt.pole, CHOICE_CONFIDENCE * q.weight * opt.intensity)
     }
     expect(asked).toHaveLength(12)
     expect(nextQuestion(asked, scores)).toBeNull()
     expect(deriveType(scores)).toBe('ENFP')
   })
 
-  it('전부 반반으로 답해도 총 질문 상한(12개)을 넘지 않는다', () => {
+  it('전부 0점이어도 총 질문 상한(12개)을 넘지 않는다', () => {
     const scores = emptyScores()
     const asked = []
     let q
@@ -89,17 +106,17 @@ describe('진단 엔진 흐름 & 질문 분기', () => {
   })
 })
 
-describe('확신도 분화 & 동점 편향 제거 & 양극 스펙트럼', () => {
-  it('축당 3문항에서 강도(확실히/약간/혼합)에 따라 4축 수치가 서로 다르게 분화된다', () => {
+describe('확신도 분화(52%~96%) & 동점 편향 제거 & 양극 스펙트럼', () => {
+  it('축당 3문항에서 4단계 뉘앙스 응답에 따라 4축 수치가 52%~96% 구간에서 서로 다르게 분화된다', () => {
     let scores = emptyScores()
     const answers = []
-    // EI: 3문항 모두 확실히 E -> 96%
+    // EI: 3문항 모두 강한 I -> 96%
     for (const id of ['EI-0', 'EI-1', 'EI-2']) {
       const w = questionById(id).weight
-      scores = applyAnswer(scores, 'EI', 'E', CHOICE_CONFIDENCE * w * STRONG_INTENSITY)
-      answers.push({ questionId: id, axis: 'EI', pole: 'E' })
+      scores = applyAnswer(scores, 'EI', 'I', CHOICE_CONFIDENCE * w * STRONG_INTENSITY)
+      answers.push({ questionId: id, axis: 'EI', pole: 'I' })
     }
-    // SN: 2문항 확실히 N + 1문항 약간 N -> ~89%
+    // SN: 2문항 강한 N + 1문항 부드러운 N -> ~90%
     for (const [id, inten] of [
       ['SN-0', STRONG_INTENSITY],
       ['SN-1', STRONG_INTENSITY],
@@ -109,7 +126,7 @@ describe('확신도 분화 & 동점 편향 제거 & 양극 스펙트럼', () => 
       scores = applyAnswer(scores, 'SN', 'N', CHOICE_CONFIDENCE * w * inten)
       answers.push({ questionId: id, axis: 'SN', pole: 'N' })
     }
-    // TF: 2문항 T + 1문항 F (혼합) -> ~67%
+    // TF: 2문항 강한 T + 1문항 강한 F (혼합) -> ~71%
     for (const [id, pole] of [
       ['TF-0', 'T'],
       ['TF-1', 'T'],
@@ -119,19 +136,40 @@ describe('확신도 분화 & 동점 편향 제거 & 양극 스펙트럼', () => 
       scores = applyAnswer(scores, 'TF', pole, CHOICE_CONFIDENCE * w * STRONG_INTENSITY)
       answers.push({ questionId: id, axis: 'TF', pole })
     }
-    // JP: 3문항 모두 약간 P -> ~75%
+    // JP: 3문항 모두 부드러운 J -> ~76%
     for (const id of ['JP-0', 'JP-1', 'JP-2']) {
       const w = questionById(id).weight
-      scores = applyAnswer(scores, 'JP', 'P', CHOICE_CONFIDENCE * w * LEAN_INTENSITY)
-      answers.push({ questionId: id, axis: 'JP', pole: 'P' })
+      scores = applyAnswer(scores, 'JP', 'J', CHOICE_CONFIDENCE * w * LEAN_INTENSITY)
+      answers.push({ questionId: id, axis: 'JP', pole: 'J' })
     }
 
-    const details = axisDetails(scores, answers, 'ENTP')
+    const details = axisDetails(scores, answers, 'INTJ')
     const pcts = details.map((d) => d.pct)
     expect(new Set(pcts).size).toBe(4) // 4축 모두 서로 다른 수치!
+    for (const pct of pcts) {
+      expect(pct).toBeGreaterThanOrEqual(52)
+      expect(pct).toBeLessThanOrEqual(96)
+    }
+    expect(pcts[0]).toBe(96)
     expect(pcts[0]).toBeGreaterThan(pcts[1])
     expect(pcts[1]).toBeGreaterThan(pcts[3])
     expect(pcts[3]).toBeGreaterThan(pcts[2])
+  })
+
+  it('근소한 우세(강한 A 1개 vs 부드러운 B 2개)도 52%~60% 구간으로 현실적으로 표시된다', () => {
+    let scores = emptyScores()
+    const answers = []
+    scores = applyAnswer(scores, 'EI', 'E', CHOICE_CONFIDENCE * questionById('EI-0').weight * STRONG_INTENSITY)
+    answers.push({ questionId: 'EI-0', axis: 'EI', pole: 'E' })
+    scores = applyAnswer(scores, 'EI', 'I', CHOICE_CONFIDENCE * questionById('EI-1').weight * LEAN_INTENSITY)
+    answers.push({ questionId: 'EI-1', axis: 'EI', pole: 'I' })
+    scores = applyAnswer(scores, 'EI', 'I', CHOICE_CONFIDENCE * questionById('EI-2').weight * LEAN_INTENSITY)
+    answers.push({ questionId: 'EI-2', axis: 'EI', pole: 'I' })
+
+    const conf = axisConfidence(scores, answers)
+    const pct = Math.round(conf.EI * 100)
+    expect(pct).toBeGreaterThanOrEqual(52)
+    expect(pct).toBeLessThanOrEqual(60)
   })
 
   it('동점(score === 0) 축은 정확히 0.5(50%)와 uncertainAxes로 감지된다', () => {

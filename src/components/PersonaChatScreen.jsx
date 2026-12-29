@@ -249,7 +249,6 @@ export default function PersonaChatScreen({ state, update, onHome, onSwitchPerso
           onSend={(text) => send(text, null)}
           disabled={typing}
           placeholder={`${p.name}에게 말 걸기...`}
-          copyableBot
           aboveInput={
             <>
               {errorInfo && (

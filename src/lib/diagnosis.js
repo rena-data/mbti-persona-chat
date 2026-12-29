@@ -1,8 +1,8 @@
-// 진단 엔진 — 12문항(축당 3문항) 가중치·강도(확실히/대체로/반반) 기반 정밀 양극 스펙트럼 계산
+// 진단 엔진 — 12문항(축당 3문항) 4단계 뉘앙스 강도(1.0/0.55) + 문항 가중치 기반 정밀 양극 스펙트럼 계산
 
-import { AXES, SKELETON, SPARE_POOL, MAX_QUESTIONS, questionById } from './questions.js'
+import { AXES, SKELETON, MAX_QUESTIONS, questionById } from './questions.js'
 
-// 선택 강도 계수: 확실히(1.0) / 대체로(0.55) / 반반(0)
+// 선택 강도 계수: 강한 선택(1.0) / 부드러운 선택(0.55) / 반반(0)
 export const CHOICE_CONFIDENCE = 0.7
 export const STRONG_INTENSITY = 1.0
 export const LEAN_INTENSITY = 0.55
@@ -64,9 +64,9 @@ export function deriveType(scores, options = {}) {
   }).join('')
 }
 
-// 축별 정밀 확신도 (0.50 ~ 0.98):
-// - 문항별 weight × 강도(확실히 1.0 / 대체로 0.55 / 반반 0)의 실제 비율 반영
-// - 3문항 응답 조합에 따라 50% · 61% · 72% · 84% · 95% 등으로 자연스럽게 분화
+// 축별 정밀 확신도 (0.50 균형, 비균형 시 0.52 ~ 0.96 범위):
+// - 문항별 weight × 강도(1.0 / 0.55)의 실제 누적 비율 반영
+// - 3문항 응답 조합에 따라 54% · 62% · 71% · 76% · 84% · 90% · 96% 등으로 자연스럽게 분화
 export function axisConfidence(scores, answers = []) {
   const out = {}
   for (const a of AXES) {
@@ -88,9 +88,10 @@ export function axisConfidence(scores, answers = []) {
       maxPossible = Math.max(CHOICE_CONFIDENCE, score)
     }
     const rawRatio = Math.min(1, score / Math.max(0.0001, maxPossible))
-    // 50% (균형) ~ 96% (전 문항 일관 강한 선택)
-    const span = axisAnswers.length >= 3 ? 0.46 : axisAnswers.length === 2 ? 0.41 : 0.36
-    out[a.key] = Number(Math.min(0.98, 0.5 + rawRatio * span).toFixed(3))
+    // 비균형 축은 52% ~ 96% 구간으로 현실적으로 매핑
+    const span = axisAnswers.length >= 3 ? 0.44 : axisAnswers.length === 2 ? 0.39 : 0.34
+    const mapped = Math.max(0.52, Math.min(0.96, 0.52 + rawRatio * span))
+    out[a.key] = Number(mapped.toFixed(3))
   }
   return out
 }

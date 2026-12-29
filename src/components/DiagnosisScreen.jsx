@@ -5,7 +5,6 @@ import { questionById } from '../lib/questions.js'
 import {
   CHOICE_CONFIDENCE,
   STRONG_INTENSITY,
-  LEAN_INTENSITY,
   applyAnswer,
   emptyScores,
   nextQuestion,
@@ -16,7 +15,7 @@ import {
 import { trackEvent } from '../lib/analytics.js'
 
 const GREETING =
-  '안녕! 나는 대화로 성격 유형을 알아봐주는 친구야. 딱딱한 60문항 검사 대신, 내가 묻는 말에 더 가까운 쪽을 골라주면 돼!'
+  '안녕! 나는 대화로 성격 유형을 알아봐주는 친구야. 딱딱한 60문항 검사 대신, 12개의 짧은 대화에서 내 마음에 제일 가까운 답을 골라줘!'
 
 function recomputeScores(answers) {
   return answers.reduce(
@@ -60,14 +59,14 @@ export default function DiagnosisScreen({ state, update, onExit }) {
       ? questionById(state.askedIds[state.askedIds.length - 1])
       : null
 
-  // 선택지 클릭 (opt === null 이면 '반반' → 0점, intensity: 1.0=확실히 / 0.55=약간)
-  function choose(opt, intensity = STRONG_INTENSITY) {
-    if (!pending || typing) return
+  // 4지선다 뉘앙스 선택지 클릭 (각 선택지가 고유 pole + intensity 보유)
+  function choose(opt) {
+    if (!pending || !opt || typing) return
     const q = pending
     const w = q.weight || 1.0
-    const weightedConf = opt ? Number((CHOICE_CONFIDENCE * w * intensity).toFixed(4)) : 0
-    const tag = !opt ? '' : intensity >= 0.9 ? ' (확실히)' : ' (대체로)'
-    const label = opt ? `${opt.label}${tag}` : '음… 반반인데? 🤔'
+    const intensity = typeof opt.intensity === 'number' ? opt.intensity : STRONG_INTENSITY
+    const weightedConf = Number((CHOICE_CONFIDENCE * w * intensity).toFixed(4))
+    const label = opt.label
     const messages = [...state.diagMessages, { role: 'user', text: label }]
     const answers = [
       ...state.answers,
@@ -75,18 +74,18 @@ export default function DiagnosisScreen({ state, update, onExit }) {
         questionId: q.id,
         axis: q.axis,
         answer: label,
-        pole: opt ? opt.pole : null,
-        intensity: opt ? intensity : 0,
+        pole: opt.pole,
+        intensity,
         confidence: weightedConf,
-        reason: opt ? `「${opt.label}」를 골라서 ${opt.pole} 쪽으로 봤어` : `「${q.text}」에는 반반이라고 답했어`,
+        reason: `「${opt.label}」를 골라서 ${opt.pole} 쪽${intensity < 0.8 ? '(부드러운 편)' : ''}으로 봤어`,
       },
     ]
-    const scores = opt ? applyAnswer(state.scores, q.axis, opt.pole, weightedConf) : state.scores
+    const scores = applyAnswer(state.scores, q.axis, opt.pole, weightedConf)
     const askedIdsSnapshot = [...state.askedIds]
     update({ diagMessages: messages, answers, scores })
     setTyping(true)
 
-    const react = opt ? opt.react : '반반일 수도 있지! 그럼 이따 다른 각도로 한 번 더 물어볼게 😉'
+    const react = opt.react
     timerRef.current = setTimeout(() => {
       timerRef.current = null
       const next = nextQuestion(askedIdsSnapshot, scores)
@@ -103,7 +102,7 @@ export default function DiagnosisScreen({ state, update, onExit }) {
           diagMessages: [
             ...messages,
             { role: 'bot', text: react },
-            { role: 'bot', text: '좋아, 이제 알 것 같아! 결과 보여줄게 ✨' },
+            { role: 'bot', text: '좋아, 12개의 대화로 네 성향이 선명하게 그려졌어! 결과 보여줄게 ✨' },
           ],
           mbti,
           uncertainAxes,
@@ -111,7 +110,7 @@ export default function DiagnosisScreen({ state, update, onExit }) {
         })
       }
       setTyping(false)
-    }, 520)
+    }, 480)
   }
 
   // 이전 질문으로 되돌리기 (Undo)
@@ -129,11 +128,13 @@ export default function DiagnosisScreen({ state, update, onExit }) {
       const ans = nextAnswers[i]
       if (ans) {
         rebuilt.push({ role: 'user', text: ans.answer })
-        const matchedOpt = q?.options?.find((o) => o.pole === ans.pole)
-        const react = matchedOpt
-          ? matchedOpt.react
-          : '반반일 수도 있지! 그럼 이따 다른 각도로 한 번 더 물어볼게 😉'
-        rebuilt.push({ role: 'bot', text: react })
+        const matchedOpt =
+          q?.options?.find((o) => o.label === ans.answer) ||
+          q?.options?.find((o) => o.pole === ans.pole && o.intensity === ans.intensity) ||
+          q?.options?.find((o) => o.pole === ans.pole)
+        if (matchedOpt?.react) {
+          rebuilt.push({ role: 'bot', text: matchedOpt.react })
+        }
       }
     }
 
@@ -171,32 +172,17 @@ export default function DiagnosisScreen({ state, update, onExit }) {
         typing={typing}
         footer={
           <div className="choices">
-            {(pending?.options || []).map((o) => (
-              <div key={o.pole} style={{ display: 'flex', gap: '6px' }}>
-                <button
-                  className="choice"
-                  style={{ flex: 1 }}
-                  disabled={typing}
-                  onClick={() => choose(o, STRONG_INTENSITY)}
-                >
-                  {o.label}
-                </button>
-                <button
-                  className="choice neutral"
-                  style={{ flex: '0 0 auto', padding: '0 12px', fontSize: '0.82rem', whiteSpace: 'nowrap' }}
-                  disabled={typing}
-                  onClick={() => choose(o, LEAN_INTENSITY)}
-                  title="약간 이쪽에 가까워요"
-                >
-                  약간
-                </button>
-              </div>
-            ))}
-            {pending && (
-              <button className="choice neutral" disabled={typing} onClick={() => choose(null, 0)}>
-                음… 딱 반반인데? 🤔
+            {(pending?.options || []).map((o, idx) => (
+              <button
+                key={`${pending.id}-${idx}`}
+                type="button"
+                className={`choice ${o.strength === 'gentle' ? 'gentle' : ''}`}
+                disabled={typing}
+                onClick={() => choose(o)}
+              >
+                {o.label}
               </button>
-            )}
+            ))}
           </div>
         }
       />

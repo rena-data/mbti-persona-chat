@@ -178,6 +178,7 @@ export function validateChatInput(body) {
 
   const lastUserMsg =
     [...normalized].reverse().find((m) => m.role === 'user')?.parts?.[0]?.text || ''
+  const turnIndex = Math.max(0, normalized.filter((m) => m.role === 'user').length - 1)
 
   // 서버 측에서만 시스템 프롬프트 조립 (body.system은 절대 사용하지 않음)
   const system = buildPersonaSystem(personaType, userType, clampedLv, {
@@ -194,6 +195,7 @@ export function validateChatInput(body) {
       aspect: safeAspect,
       messages: normalized,
       lastUserMessage: lastUserMsg,
+      turnIndex,
       system,
       stream: Boolean(stream),
     },
@@ -438,6 +440,7 @@ export default async function handler(req, res, deps = {}) {
         intimacyLevel: input.intimacyLevel,
         aspect: input.aspect,
         lastUserMessage: input.lastUserMessage,
+        turnIndex: input.turnIndex,
       })
       const chunks = splitIntoChunks(fallbackText, 16)
       const delayMs = process.env.NODE_ENV === 'test' || process.env.VITEST ? 0 : 18
@@ -487,6 +490,7 @@ export default async function handler(req, res, deps = {}) {
       intimacyLevel: input.intimacyLevel,
       aspect: input.aspect,
       lastUserMessage: input.lastUserMessage,
+      turnIndex: input.turnIndex,
     })
   }
 
