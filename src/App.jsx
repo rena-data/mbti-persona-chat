@@ -262,12 +262,12 @@ export default function App() {
               AI 단짝과 코칭까지
             </h1>
             <p className="intro-desc">
-              지루한 60문항 설문 대신 <b>4~7번의 짧은 대화</b>로 4축 성향 스펙트럼을 찾아드려요.
+              지루한 60문항 설문 대신 <b>12개의 짧은 대화</b>로 4축 성향 스펙트럼을 찾아드려요.
               결과가 나오면 <b>내 유형·궁합 유형 AI 친구</b>와 실시간 스트리밍 대화를 나누며 강점 미션까지 쌓아보세요.
             </p>
             <div className="intro-cta-row">
               <button className="primary" onClick={() => update({ phase: 'diagnosis' })}>
-                {state.askedIds.length > 0 ? '진단 이어서 하기 →' : '대화로 1분 진단 시작하기 →'}
+                {state.askedIds.length > 0 ? '진단 이어서 하기 →' : '대화로 1~2분 진단 시작하기 →'}
               </button>
               {state.mbti && state.persona && (
                 <button className="secondary" onClick={() => update({ phase: 'home' })}>
@@ -324,7 +324,7 @@ export default function App() {
         <div className="invite-banner" role="status">
           <PersonaEmblem type={state.invitedPartnerType} size={26} />
           <p className="invite-banner-text">
-            <strong>{inviteSenderLabel}</strong> 친구가 궁합 비교를 보냈어요! 1분 진단 후 궁합 리포트를 확인하세요
+            <strong>{inviteSenderLabel}</strong> 친구가 궁합 비교를 보냈어요! 1~2분 진단 후 궁합 리포트를 확인하세요
           </p>
           {state.mbti && (
             <button

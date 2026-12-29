@@ -41,7 +41,7 @@ export default function ResultCard({
 
   function copyInviteLink() {
     const url = buildInviteUrl(window.location.origin, mbti)
-    const text = `내 MBTI는 ${mbti} (${p.name})! 1분 진단하고 우리 궁합 리포트 같이 보자`
+    const text = `내 MBTI는 ${mbti} (${p.name})! 1~2분 진단하고 우리 궁합 리포트 같이 보자`
     if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(url).then(() => {
         trackEvent('pair_invite_copy', { mbti })

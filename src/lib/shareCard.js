@@ -2,6 +2,75 @@
 
 import { PERSONAS, getTemperament } from './personas.js'
 
+// Canvas용 에디토리얼 캐릭터 초상화 배지 (PNG 공유 카드 내 일러스트 렌더링)
+function drawCharacterPortrait(ctx, mbti, cx, cy, r) {
+  const temp = getTemperament(mbti)
+  ctx.save()
+
+  // 원형 배경 프레임
+  ctx.fillStyle = 'rgba(255,255,255,0.22)'
+  ctx.beginPath()
+  ctx.arc(cx, cy, r, 0, Math.PI * 2)
+  ctx.fill()
+
+  ctx.fillStyle = temp.accentSoft
+  ctx.beginPath()
+  ctx.arc(cx, cy, r * 0.86, 0, Math.PI * 2)
+  ctx.fill()
+
+  // 클리핑 영역
+  ctx.beginPath()
+  ctx.arc(cx, cy, r * 0.86, 0, Math.PI * 2)
+  ctx.clip()
+
+  // 어깨/의상
+  ctx.fillStyle = temp.accentDeep
+  ctx.beginPath()
+  ctx.ellipse(cx, cy + r * 0.72, r * 0.56, r * 0.42, 0, Math.PI, Math.PI * 2)
+  ctx.fill()
+
+  // 목
+  ctx.fillStyle = '#f4d7be'
+  ctx.fillRect(cx - r * 0.12, cy + r * 0.24, r * 0.24, r * 0.22)
+
+  // 얼굴
+  ctx.fillStyle = '#fde8d7'
+  ctx.beginPath()
+  ctx.arc(cx, cy - r * 0.02, r * 0.38, 0, Math.PI * 2)
+  ctx.fill()
+
+  // 헤어 실루엣 (기질/E-I 기반 변주)
+  ctx.fillStyle = temp.code === 'NT' || temp.code === 'SJ' ? '#1e293b' : '#4a3228'
+  ctx.beginPath()
+  ctx.arc(cx, cy - r * 0.14, r * 0.4, Math.PI * 0.95, Math.PI * 2.05)
+  ctx.fill()
+
+  // 눈
+  ctx.fillStyle = '#1f2328'
+  ctx.beginPath()
+  ctx.arc(cx - r * 0.14, cy - r * 0.02, r * 0.055, 0, Math.PI * 2)
+  ctx.arc(cx + r * 0.14, cy - r * 0.02, r * 0.055, 0, Math.PI * 2)
+  ctx.fill()
+
+  // 안경(INTJ/INTP/ISTJ) 또는 미소
+  if (mbti === 'INTJ' || mbti === 'INTP' || mbti === 'ISTJ') {
+    ctx.strokeStyle = temp.accentDeep
+    ctx.lineWidth = Math.max(2, r * 0.04)
+    ctx.strokeRect(cx - r * 0.27, cy - r * 0.1, r * 0.22, r * 0.16)
+    ctx.strokeRect(cx + r * 0.05, cy - r * 0.1, r * 0.22, r * 0.16)
+  }
+
+  // 입
+  ctx.strokeStyle = '#1f2328'
+  ctx.lineWidth = Math.max(2, r * 0.045)
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  ctx.arc(cx, cy + r * 0.1, r * 0.12, 0.15 * Math.PI, 0.85 * Math.PI)
+  ctx.stroke()
+
+  ctx.restore()
+}
+
 function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath()
   ctx.moveTo(x + r, y)
@@ -53,15 +122,8 @@ export function renderShareCardCanvas({ mbti, details = [] }) {
   roundRect(ctx, 48, 48, 804, 340, 32)
   ctx.fill()
 
-  // 기하학 장식 원/선
-  ctx.strokeStyle = 'rgba(255,255,255,0.18)'
-  ctx.lineWidth = 3
-  ctx.beginPath()
-  ctx.arc(740, 140, 90, 0, Math.PI * 2)
-  ctx.stroke()
-  ctx.beginPath()
-  ctx.arc(740, 140, 52, 0, Math.PI * 2)
-  ctx.stroke()
+  // 우측 에디토리얼 캐릭터 초상화 배지
+  drawCharacterPortrait(ctx, mbti, 720, 218, 102)
 
   // 상단 배지
   ctx.fillStyle = 'rgba(255,255,255,0.2)'

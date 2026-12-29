@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import MessageBubble from './MessageBubble.jsx'
 import TypingIndicator from './TypingIndicator.jsx'
 
-// 진단·페르소나 대화 공용 채팅 UI — aria-live, 스크롤 하단 이동 버튼, 메시지 복사 지원
+// 진단·페르소나 대화 공용 채팅 UI — aria-live, 스크롤 하단 이동 버튼 지원
 export default function ChatWindow({
   messages,
   typing,
@@ -11,7 +11,6 @@ export default function ChatWindow({
   placeholder,
   aboveInput,
   footer,
-  copyableBot = false,
 }) {
   const [input, setInput] = useState('')
   const [showScrollBtn, setShowScrollBtn] = useState(false)
@@ -64,7 +63,6 @@ export default function ChatWindow({
               role={m.role}
               text={m.text}
               streaming={Boolean(m.streaming)}
-              copyable={copyableBot}
             />
           ))}
           {typing && <TypingIndicator />}
