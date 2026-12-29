@@ -4,6 +4,8 @@ import ProgressBar from './ProgressBar.jsx'
 import { questionById } from '../lib/questions.js'
 import {
   CHOICE_CONFIDENCE,
+  STRONG_INTENSITY,
+  LEAN_INTENSITY,
   applyAnswer,
   emptyScores,
   nextQuestion,
@@ -58,11 +60,14 @@ export default function DiagnosisScreen({ state, update, onExit }) {
       ? questionById(state.askedIds[state.askedIds.length - 1])
       : null
 
-  // 선택지 클릭 (opt === null 이면 '반반' → 점수 없이 그 축 여분 질문 유도)
-  function choose(opt) {
+  // 선택지 클릭 (opt === null 이면 '반반' → 0점, intensity: 1.0=확실히 / 0.55=약간)
+  function choose(opt, intensity = STRONG_INTENSITY) {
     if (!pending || typing) return
     const q = pending
-    const label = opt ? opt.label : '음… 반반인데? 🤔'
+    const w = q.weight || 1.0
+    const weightedConf = opt ? Number((CHOICE_CONFIDENCE * w * intensity).toFixed(4)) : 0
+    const tag = !opt ? '' : intensity >= 0.9 ? ' (확실히)' : ' (대체로)'
+    const label = opt ? `${opt.label}${tag}` : '음… 반반인데? 🤔'
     const messages = [...state.diagMessages, { role: 'user', text: label }]
     const answers = [
       ...state.answers,
@@ -71,11 +76,12 @@ export default function DiagnosisScreen({ state, update, onExit }) {
         axis: q.axis,
         answer: label,
         pole: opt ? opt.pole : null,
-        confidence: opt ? CHOICE_CONFIDENCE : 0,
+        intensity: opt ? intensity : 0,
+        confidence: weightedConf,
         reason: opt ? `「${opt.label}」를 골라서 ${opt.pole} 쪽으로 봤어` : `「${q.text}」에는 반반이라고 답했어`,
       },
     ]
-    const scores = opt ? applyAnswer(state.scores, q.axis, opt.pole, CHOICE_CONFIDENCE) : state.scores
+    const scores = opt ? applyAnswer(state.scores, q.axis, opt.pole, weightedConf) : state.scores
     const askedIdsSnapshot = [...state.askedIds]
     update({ diagMessages: messages, answers, scores })
     setTyping(true)
@@ -166,13 +172,29 @@ export default function DiagnosisScreen({ state, update, onExit }) {
         footer={
           <div className="choices">
             {(pending?.options || []).map((o) => (
-              <button key={o.pole} className="choice" disabled={typing} onClick={() => choose(o)}>
-                {o.label}
-              </button>
+              <div key={o.pole} style={{ display: 'flex', gap: '6px' }}>
+                <button
+                  className="choice"
+                  style={{ flex: 1 }}
+                  disabled={typing}
+                  onClick={() => choose(o, STRONG_INTENSITY)}
+                >
+                  {o.label}
+                </button>
+                <button
+                  className="choice neutral"
+                  style={{ flex: '0 0 auto', padding: '0 12px', fontSize: '0.82rem', whiteSpace: 'nowrap' }}
+                  disabled={typing}
+                  onClick={() => choose(o, LEAN_INTENSITY)}
+                  title="약간 이쪽에 가까워요"
+                >
+                  약간
+                </button>
+              </div>
             ))}
             {pending && (
-              <button className="choice neutral" disabled={typing} onClick={() => choose(null)}>
-                음… 반반인데? 🤔 (다른 각도로 한 번 더 물어봐줘)
+              <button className="choice neutral" disabled={typing} onClick={() => choose(null, 0)}>
+                음… 딱 반반인데? 🤔
               </button>
             )}
           </div>

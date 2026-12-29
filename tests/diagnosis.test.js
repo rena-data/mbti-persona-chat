@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import {
   CHOICE_CONFIDENCE,
+  STRONG_INTENSITY,
+  LEAN_INTENSITY,
   emptyScores,
   applyAnswer,
   nextQuestion,
@@ -11,16 +13,23 @@ import {
   axisDetails,
 } from '../src/lib/diagnosis.js'
 import { AXES, SKELETON, SPARE_POOL, MAX_QUESTIONS, questionById } from '../src/lib/questions.js'
+import { CHARACTER_META } from '../src/components/PersonaEmblem.jsx'
+import { PERSONAS } from '../src/lib/personas.js'
 
-describe('진단 질문 데이터 무결성', () => {
+describe('진단 질문 데이터 무결성 (12문항 균형)', () => {
   const allQuestions = [...SKELETON, ...Object.values(SPARE_POOL).flat()]
 
-  it('골격 4문항과 여분 풀 8문항이 모두 2지선다이며 축의 양극과 일치한다', () => {
-    expect(SKELETON).toHaveLength(4)
+  it('축당 3문항 총 12문항이 모두 2지선다이며 양극과 일치하고 가중치를 가진다', () => {
+    expect(SKELETON).toHaveLength(12)
     expect(allQuestions).toHaveLength(12)
+    expect(MAX_QUESTIONS).toBe(12)
+    for (const axis of AXES) {
+      expect(SKELETON.filter((q) => q.axis === axis.key)).toHaveLength(3)
+    }
     for (const q of allQuestions) {
       const { poles } = AXES.find((a) => a.key === q.axis)
       expect(q.options).toHaveLength(2)
+      expect(q.weight).toBeGreaterThan(0.5)
       expect(q.options.map((o) => o.pole).sort()).toEqual([...poles].sort())
       for (const o of q.options) {
         expect(o.label.length).toBeGreaterThan(2)
@@ -35,55 +44,37 @@ describe('진단 질문 데이터 무결성', () => {
     expect(tf0.options.find((o) => o.label.includes('공감')).pole).toBe('F')
   })
 
-  it('questionById가 골격과 여분 풀 모두를 찾고 없는 ID는 undefined 반환', () => {
+  it('questionById가 12문항 모두를 찾고 없는 ID는 undefined 반환', () => {
     expect(questionById('EI-0')?.axis).toBe('EI')
     expect(questionById('JP-2')?.axis).toBe('JP')
     expect(questionById('UNKNOWN-9')).toBeUndefined()
   })
+
+  it('16개 MBTI 유형 모두 고유 캐릭터 일러스트 메타(CHARACTER_META)를 가진다', () => {
+    for (const t of Object.keys(PERSONAS)) {
+      expect(CHARACTER_META[t]).toBeTruthy()
+      expect(CHARACTER_META[t].hair).toBeTruthy()
+      expect(CHARACTER_META[t].prop).toBeTruthy()
+    }
+  })
 })
 
 describe('진단 엔진 흐름 & 질문 분기', () => {
-  it('4축 모두 명확히 답하면 꼬리질문 없이 4문항으로 종료한다', () => {
+  it('12문항을 순차 진행하면 종료(null)하고 정확한 유형을 도출한다', () => {
     let scores = emptyScores()
     const asked = []
-    const picks = [
-      ['EI', 'E'],
-      ['SN', 'N'],
-      ['TF', 'F'],
-      ['JP', 'P'],
-    ]
-    for (const [axis, pole] of picks) {
-      const q = nextQuestion(asked, scores)
-      expect(q.axis).toBe(axis)
+    const target = { EI: 'E', SN: 'N', TF: 'F', JP: 'P' }
+    let q
+    while ((q = nextQuestion(asked, scores))) {
       asked.push(q.id)
-      scores = applyAnswer(scores, axis, pole, CHOICE_CONFIDENCE)
+      scores = applyAnswer(scores, q.axis, target[q.axis], CHOICE_CONFIDENCE * q.weight)
     }
+    expect(asked).toHaveLength(12)
     expect(nextQuestion(asked, scores)).toBeNull()
     expect(deriveType(scores)).toBe('ENFP')
   })
 
-  it('반반(0점)으로 답한 축에만 여분 질문 1개를 추가한다', () => {
-    let scores = emptyScores()
-    const asked = []
-    for (const [axis, pole] of [
-      ['EI', 'I'],
-      ['SN', 'N'],
-      ['TF', null],
-      ['JP', 'J'],
-    ]) {
-      const q = nextQuestion(asked, scores)
-      asked.push(q.id)
-      if (pole) scores = applyAnswer(scores, axis, pole, CHOICE_CONFIDENCE)
-    }
-    const follow = nextQuestion(asked, scores)
-    expect(follow?.axis).toBe('TF')
-    asked.push(follow.id)
-    scores = applyAnswer(scores, 'TF', 'T', CHOICE_CONFIDENCE)
-    expect(nextQuestion(asked, scores)).toBeNull()
-    expect(deriveType(scores)).toBe('INTJ')
-  })
-
-  it('전부 반반으로 답해도 총 질문 상한(7개)을 넘지 않는다', () => {
+  it('전부 반반으로 답해도 총 질문 상한(12개)을 넘지 않는다', () => {
     const scores = emptyScores()
     const asked = []
     let q
@@ -91,42 +82,56 @@ describe('진단 엔진 흐름 & 질문 분기', () => {
     expect(asked).toHaveLength(MAX_QUESTIONS)
   })
 
-  it('estimateTotal이 골격 진행 중에는 4, 반반 발생 시 상한 이내로 동적 증가한다', () => {
+  it('estimateTotal이 진행 중 항상 12문항 기준을 유지한다', () => {
     const scores = emptyScores()
-    expect(estimateTotal(['EI-0'], scores)).toBe(4)
-    expect(estimateTotal(['EI-0', 'SN-0', 'TF-0', 'JP-0'], scores)).toBe(MAX_QUESTIONS)
+    expect(estimateTotal(['EI-0'], scores)).toBe(12)
+    expect(estimateTotal(['EI-0', 'SN-0', 'TF-0', 'JP-0'], scores)).toBe(12)
   })
 })
 
-describe('확신도 정규화 & 동점 편향 제거 & 양극 스펙트럼', () => {
-  it('명확한 단일 응답은 85~100% 범위의 정규화된 확신도를 반환한다 (기존 70% 상한 해소)', () => {
+describe('확신도 분화 & 동점 편향 제거 & 양극 스펙트럼', () => {
+  it('축당 3문항에서 강도(확실히/약간/혼합)에 따라 4축 수치가 서로 다르게 분화된다', () => {
     let scores = emptyScores()
-    scores = applyAnswer(scores, 'EI', 'E', CHOICE_CONFIDENCE)
-    const conf = axisConfidence(scores, [{ axis: 'EI', pole: 'E' }])
-    expect(conf.EI).toBeGreaterThanOrEqual(0.85)
-    expect(conf.EI).toBeLessThanOrEqual(1.0)
-  })
+    const answers = []
+    // EI: 3문항 모두 확실히 E -> 96%
+    for (const id of ['EI-0', 'EI-1', 'EI-2']) {
+      const w = questionById(id).weight
+      scores = applyAnswer(scores, 'EI', 'E', CHOICE_CONFIDENCE * w * STRONG_INTENSITY)
+      answers.push({ questionId: id, axis: 'EI', pole: 'E' })
+    }
+    // SN: 2문항 확실히 N + 1문항 약간 N -> ~89%
+    for (const [id, inten] of [
+      ['SN-0', STRONG_INTENSITY],
+      ['SN-1', STRONG_INTENSITY],
+      ['SN-2', LEAN_INTENSITY],
+    ]) {
+      const w = questionById(id).weight
+      scores = applyAnswer(scores, 'SN', 'N', CHOICE_CONFIDENCE * w * inten)
+      answers.push({ questionId: id, axis: 'SN', pole: 'N' })
+    }
+    // TF: 2문항 T + 1문항 F (혼합) -> ~67%
+    for (const [id, pole] of [
+      ['TF-0', 'T'],
+      ['TF-1', 'T'],
+      ['TF-2', 'F'],
+    ]) {
+      const w = questionById(id).weight
+      scores = applyAnswer(scores, 'TF', pole, CHOICE_CONFIDENCE * w * STRONG_INTENSITY)
+      answers.push({ questionId: id, axis: 'TF', pole })
+    }
+    // JP: 3문항 모두 약간 P -> ~75%
+    for (const id of ['JP-0', 'JP-1', 'JP-2']) {
+      const w = questionById(id).weight
+      scores = applyAnswer(scores, 'JP', 'P', CHOICE_CONFIDENCE * w * LEAN_INTENSITY)
+      answers.push({ questionId: id, axis: 'JP', pole: 'P' })
+    }
 
-  it('2문항 일관 응답은 100%(1.0) 확신도를 반환한다', () => {
-    let scores = emptyScores()
-    scores = applyAnswer(scores, 'SN', 'N', CHOICE_CONFIDENCE)
-    scores = applyAnswer(scores, 'SN', 'N', CHOICE_CONFIDENCE)
-    const conf = axisConfidence(scores, [
-      { axis: 'SN', pole: 'N' },
-      { axis: 'SN', pole: 'N' },
-    ])
-    expect(conf.SN).toBe(1)
-  })
-
-  it('반반 + 명확 1회 응답은 55~85% 사이의 중간 확신도를 반환한다', () => {
-    let scores = emptyScores()
-    scores = applyAnswer(scores, 'TF', 'F', CHOICE_CONFIDENCE)
-    const conf = axisConfidence(scores, [
-      { axis: 'TF', pole: null },
-      { axis: 'TF', pole: 'F' },
-    ])
-    expect(conf.TF).toBeGreaterThan(0.55)
-    expect(conf.TF).toBeLessThan(0.85)
+    const details = axisDetails(scores, answers, 'ENTP')
+    const pcts = details.map((d) => d.pct)
+    expect(new Set(pcts).size).toBe(4) // 4축 모두 서로 다른 수치!
+    expect(pcts[0]).toBeGreaterThan(pcts[1])
+    expect(pcts[1]).toBeGreaterThan(pcts[3])
+    expect(pcts[3]).toBeGreaterThan(pcts[2])
   })
 
   it('동점(score === 0) 축은 정확히 0.5(50%)와 uncertainAxes로 감지된다', () => {
@@ -143,7 +148,6 @@ describe('확신도 정규화 & 동점 편향 제거 & 양극 스펙트럼', () 
       types.add(deriveType(scores, { seed: `session-${i}` }))
     }
     expect(types.size).toBeGreaterThan(4)
-    // 같은 시드는 결정론적 재현 가능
     expect(deriveType(scores, { seed: 'fixed-seed' })).toBe(deriveType(scores, { seed: 'fixed-seed' }))
   })
 
@@ -154,16 +158,19 @@ describe('확신도 정규화 & 동점 편향 제거 & 양극 스펙트럼', () 
 
   it('axisDetails가 양극 스펙트럼 좌표를 정확히 계산한다 (좌극 < 50, 균형 = 50, 우극 > 50)', () => {
     let scores = emptyScores()
-    scores = applyAnswer(scores, 'EI', 'E', CHOICE_CONFIDENCE) // poles[0] -> left (<50)
-    scores = applyAnswer(scores, 'SN', 'N', CHOICE_CONFIDENCE) // poles[1] -> right (>50)
-    // TF = 0 -> center (50)
-    scores = applyAnswer(scores, 'JP', 'P', CHOICE_CONFIDENCE) // poles[1] -> right (>50)
+    scores = applyAnswer(scores, 'EI', 'E', CHOICE_CONFIDENCE)
+    scores = applyAnswer(scores, 'SN', 'N', CHOICE_CONFIDENCE)
+    scores = applyAnswer(scores, 'JP', 'P', CHOICE_CONFIDENCE)
 
-    const details = axisDetails(scores, [
-      { axis: 'EI', pole: 'E' },
-      { axis: 'SN', pole: 'N' },
-      { axis: 'JP', pole: 'P' },
-    ], 'ENTP')
+    const details = axisDetails(
+      scores,
+      [
+        { axis: 'EI', pole: 'E' },
+        { axis: 'SN', pole: 'N' },
+        { axis: 'JP', pole: 'P' },
+      ],
+      'ENTP'
+    )
 
     const byKey = Object.fromEntries(details.map((d) => [d.key, d]))
     expect(byKey.EI.position).toBeLessThan(20)
