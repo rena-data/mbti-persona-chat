@@ -78,3 +78,27 @@ export async function personaChat({
   onChunk?.(data.text, data.text)
   return data
 }
+
+export async function fetchDualPersonaTalk({ typeA, typeB, signal } = {}) {
+  const r = await fetch('/api/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal,
+    body: JSON.stringify({
+      task: 'dualTalk',
+      typeA,
+      typeB,
+    }),
+  })
+
+  if (!r.ok) {
+    const data = await r.json().catch(() => ({}))
+    throw new Error(data.error || `요청 실패 (${r.status})`)
+  }
+
+  const data = await r.json().catch(() => ({}))
+  if (!Array.isArray(data.turns) || data.turns.length !== 4) {
+    throw new Error(data.error || '듀얼 토크 응답 형식이 올바르지 않아요')
+  }
+  return data
+}

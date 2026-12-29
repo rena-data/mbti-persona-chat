@@ -8,13 +8,17 @@ export function createSessionSeed() {
 }
 
 export const initialState = {
-  phase: 'intro', // intro | diagnosis | result | personaPick | personaChat | home
+  phase: 'intro', // intro | diagnosis | result | compatibility | personaPick | personaChat | home
   diagMessages: [], // [{role:'bot'|'user', text}]
   askedIds: [],
   answers: [], // [{questionId, axis, answer, pole, confidence, reason}]
   scores: { EI: 0, SN: 0, TF: 0, JP: 0 },
   uncertainAxes: [],
   mbti: null,
+  invitedPartnerType: null, // ?pair=XXXX 로 초대받은 친구의 MBTI
+  invitedFromName: '', // ?from=이름 (선택)
+  compatPartnerType: null, // 궁합 리포트에서 비교 중인 상대 MBTI
+  compatPrimaryType: null, // ?pair=AAAA-BBBB 직링크 시 좌측 유형 오버라이드
   persona: null, // {type, kind: 'same'|'match'|'free'}
   personaMessages: [], // 현재 선택된 페르소나의 메시지 (하위 호환)
   personaMessagesByType: {}, // { [personaType]: [{role:'user'|'model', text}] }

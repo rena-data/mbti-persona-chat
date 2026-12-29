@@ -1,17 +1,30 @@
 import { useState } from 'react'
-import { PERSONAS, getTemperament } from '../lib/personas.js'
+import { MATCH, PERSONAS, VALID_MBTI_TYPES, getTemperament } from '../lib/personas.js'
 import { axisDetails } from '../lib/diagnosis.js'
+import { buildInviteUrl } from '../lib/compatibility.js'
 import { downloadShareCard } from '../lib/shareCard.js'
 import { trackEvent } from '../lib/analytics.js'
 import PersonaEmblem from './PersonaEmblem.jsx'
 
-// 결과: 유형 + 기질 테마 + 양극 스펙트럼 바(E ◀━━●━━▶ I) + 근거 + HTML5 Canvas PNG 공유 카드
-export default function ResultCard({ mbti, scores, answers, uncertainAxes = [], onNext, onRetry }) {
+// 결과: 유형 + 기질 테마 + 양극 스펙트럼 바(E ◀━━●━━▶ I) + 근거 + HTML5 Canvas PNG 공유 카드 + 친구 궁합 초대
+export default function ResultCard({
+  mbti,
+  scores,
+  answers,
+  uncertainAxes = [],
+  invitedPartnerType = null,
+  invitedFromName = '',
+  onNext,
+  onRetry,
+  onOpenCompatibility,
+}) {
   const p = PERSONAS[mbti]
   const temp = getTemperament(mbti)
   const details = axisDetails(scores, answers, mbti)
   const [copied, setCopied] = useState(false)
+  const [inviteCopied, setInviteCopied] = useState(false)
   const [downloaded, setDownloaded] = useState(false)
+  const [showCompatPicker, setShowCompatPicker] = useState(false)
 
   function share() {
     const text = `수다 떨듯 대화로 알아본 내 MBTI는 ${mbti} (${temp.label})! 너도 해봐`
@@ -26,12 +39,30 @@ export default function ResultCard({ mbti, scores, answers, uncertainAxes = [], 
     }
   }
 
+  function copyInviteLink() {
+    const url = buildInviteUrl(window.location.origin, mbti)
+    const text = `내 MBTI는 ${mbti} (${p.name})! 1분 진단하고 우리 궁합 리포트 같이 보자`
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(url).then(() => {
+        trackEvent('pair_invite_copy', { mbti })
+        setInviteCopied(true)
+        setTimeout(() => setInviteCopied(false), 1800)
+      })
+    } else if (navigator.share) {
+      navigator.share({ title: 'MBTI 궁합 비교 초대', text, url }).catch(() => {})
+    }
+  }
+
   function saveCardImage() {
     downloadShareCard({ mbti, details })
     trackEvent('share_card_download', { mbti })
     setDownloaded(true)
     setTimeout(() => setDownloaded(false), 1800)
   }
+
+  const invitedLabel = invitedFromName
+    ? `${invitedFromName}(${invitedPartnerType})`
+    : `${invitedPartnerType} 유형`
 
   return (
     <div className="page-shell result-layout">
@@ -53,6 +84,27 @@ export default function ResultCard({ mbti, scores, answers, uncertainAxes = [], 
 
         <p className="result-blurb">{p.blurb}</p>
 
+        {invitedPartnerType && onOpenCompatibility && (
+          <div className="result-invite-callout" role="status">
+            <div className="result-invite-callout-top">
+              <PersonaEmblem type={invitedPartnerType} size={36} />
+              <div>
+                <strong>{invitedLabel} 친구와의 궁합 리포트 준비 완료!</strong>
+                <p className="hint">
+                  {mbti} × {invitedPartnerType} 케미 점수와 듀얼 AI 페르소나 토크를 바로 확인해보세요.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => onOpenCompatibility(invitedPartnerType)}
+            >
+              {invitedPartnerType} 친구와 궁합 리포트 보기 →
+            </button>
+          </div>
+        )}
+
         {uncertainAxes.length > 0 && (
           <div className="uncertain-note" role="status">
             <strong>균형 축 감지:</strong> {uncertainAxes.join(', ')} 축은 양쪽 성향이 50:50으로 나타났어요.
@@ -64,6 +116,40 @@ export default function ResultCard({ mbti, scores, answers, uncertainAxes = [], 
           <button className="primary" onClick={onNext}>
             내 유형 · 궁합 AI 친구 만나러 가기 →
           </button>
+
+          <button type="button" className="secondary invite-cta-btn" onClick={copyInviteLink}>
+            {inviteCopied ? '궁합 비교 링크 복사 완료 ✓ (?pair=' + mbti + ')' : '친구에게 궁합 비교 링크 보내기'}
+          </button>
+
+          {onOpenCompatibility && (
+            <div className="compat-quick-wrap">
+              <button
+                type="button"
+                className="secondary small-btn"
+                onClick={() => setShowCompatPicker((v) => !v)}
+                aria-expanded={showCompatPicker}
+              >
+                {showCompatPicker ? '궁합 비교 유형 선택 닫기 ▲' : '다른 유형과 궁합 비교 ▼'}
+              </button>
+              {showCompatPicker && (
+                <div className="type-grid compat-type-grid" role="group" aria-label="궁합 비교할 MBTI 선택">
+                  {VALID_MBTI_TYPES.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      className={`type-cell ${t === (invitedPartnerType || MATCH[mbti]) ? 'has-history' : ''}`}
+                      onClick={() => onOpenCompatibility(t)}
+                    >
+                      <PersonaEmblem type={t} size={24} />
+                      <strong>{t}</strong>
+                      <small>{PERSONAS[t].name}</small>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="result-sub-actions">
             <button className="secondary" onClick={saveCardImage}>
               {downloaded ? 'PNG 카드 저장 완료 ✓' : '결과 카드 이미지 저장 (PNG)'}

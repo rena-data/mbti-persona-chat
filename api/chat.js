@@ -8,6 +8,11 @@ import {
   buildPersonaSystem,
   buildLocalFallbackReply,
 } from '../src/lib/personas.js'
+import {
+  buildDualTalkPrompt,
+  buildDeterministicDualTalk,
+  parseDualTalkResponse,
+} from '../src/lib/compatibility.js'
 
 export const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash']
 
@@ -85,6 +90,30 @@ export function isOriginAllowed(originHeader, allowedEnv = process.env.ALLOWED_O
 }
 
 const str = (v, max) => (typeof v === 'string' ? v.slice(0, max).trim() : '')
+
+export function validateDualTalkInput(body) {
+  if (!body || typeof body !== 'object') {
+    return { error: 'invalid request body' }
+  }
+  const { task, typeA, typeB } = body
+  if (task !== 'dualTalk') {
+    return { error: 'unknown task' }
+  }
+  if (typeof typeA !== 'string' || !PERSONAS[typeA]) {
+    return { error: 'invalid typeA' }
+  }
+  if (typeof typeB !== 'string' || !PERSONAS[typeB]) {
+    return { error: 'invalid typeB' }
+  }
+  return {
+    data: {
+      task: 'dualTalk',
+      typeA,
+      typeB,
+      system: buildDualTalkPrompt(typeA, typeB),
+    },
+  }
+}
 
 export function validateChatInput(body) {
   if (!body || typeof body !== 'object') {
@@ -299,6 +328,61 @@ export default async function handler(req, res, deps = {}) {
     res.setHeader?.('Retry-After', String(rl.retryAfterSec))
     logRequest({ requestId, status: 429, latencyMs: Date.now() - startMs, isMock: false, modelUsed: null, fallbackCount: 0 })
     return res.status(429).json({ error: '요청이 너무 많아요. 잠시 후 다시 시도해 주세요.' })
+  }
+
+  if (req.body?.task === 'dualTalk') {
+    const validatedTalk = validateDualTalkInput(req.body)
+    if (validatedTalk.error) {
+      logRequest({ requestId, status: 400, latencyMs: Date.now() - startMs, isMock: false, modelUsed: null, fallbackCount: 0 })
+      return res.status(400).json({ error: validatedTalk.error })
+    }
+    const { typeA, typeB, system } = validatedTalk.data
+    const apiKey = process.env.GEMINI_API_KEY
+    let turns = null
+    let modelUsed = 'local-fallback'
+    let fallbackCount = 0
+    let isMock = true
+
+    if (apiKey) {
+      const payload = {
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [
+          {
+            role: 'user',
+            parts: [{ text: `${typeA}와 ${typeB} 두 AI 페르소나의 4턴 궁합 티키타카 대화를 JSON 배열로 만들어줘.` }],
+          },
+        ],
+        generationConfig: { temperature: 0.9, maxOutputTokens: 700 },
+      }
+      const result = await callGeminiWithFallback(payload, apiKey, fetchImpl)
+      fallbackCount = result.fallbackCount
+      if (!result.error && result.text) {
+        const parsed = parseDualTalkResponse(result.text, typeA, typeB)
+        if (parsed) {
+          turns = parsed
+          modelUsed = result.modelUsed
+          isMock = false
+        }
+      }
+    }
+
+    if (!turns) {
+      turns = buildDeterministicDualTalk(typeA, typeB)
+    }
+
+    const latencyMs = Date.now() - startMs
+    const meta = { requestId, modelUsed, fallbackCount, latencyMs, isMock }
+    logRequest({
+      requestId,
+      task: 'dualTalk',
+      pair: `${typeA}-${typeB}`,
+      modelUsed,
+      fallbackCount,
+      latencyMs,
+      status: 200,
+      isMock,
+    })
+    return res.status(200).json({ turns, meta })
   }
 
   const validated = validateChatInput(req.body)
