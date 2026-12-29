@@ -10,6 +10,7 @@ export default function Home({
   onContinue,
   onSwitchPersona,
   onRepick,
+  onOpenCompatibility,
   onRestart,
   onToggleMission,
   onAddMission,
@@ -115,6 +116,11 @@ export default function Home({
           <button className="secondary" onClick={onRepick}>
             다른 친구 고르기
           </button>
+          {onOpenCompatibility && (
+            <button className="secondary" onClick={() => onOpenCompatibility()}>
+              다른 유형과 궁합 리포트 보기
+            </button>
+          )}
           <button className="ghost-btn" onClick={onRestart}>
             처음부터 다시 진단하기
           </button>

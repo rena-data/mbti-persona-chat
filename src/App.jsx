@@ -7,11 +7,13 @@ import {
   resetState,
   getPersonaMessages,
 } from './lib/storage.js'
-import { PERSONAS, getTemperamentKey } from './lib/personas.js'
+import { MATCH, PERSONAS, getTemperamentKey } from './lib/personas.js'
+import { parsePairParams } from './lib/compatibility.js'
 import { trackEvent } from './lib/analytics.js'
 import DiagnosisScreen from './components/DiagnosisScreen.jsx'
 import PersonaChatScreen from './components/PersonaChatScreen.jsx'
 import ResultCard from './components/ResultCard.jsx'
+import CompatibilityView from './components/CompatibilityView.jsx'
 import PersonaPicker from './components/PersonaPicker.jsx'
 import Home from './components/Home.jsx'
 import PersonaEmblem from './components/PersonaEmblem.jsx'
@@ -34,11 +36,38 @@ function createGreetingMessages(o) {
 export default function App() {
   const [state, setState] = useState(() => {
     const s = loadState()
+    const pairInfo =
+      typeof window !== 'undefined' ? parsePairParams(window.location.search) : { mode: null }
+
+    // ?pair=INTJ-ENFP 직링크 진입 → 2인 궁합 리포트 화면으로 바로 이동
+    if (pairInfo.mode === 'pair' && pairInfo.pairTypes) {
+      return {
+        ...s,
+        phase: 'compatibility',
+        compatPrimaryType: pairInfo.pairTypes[0],
+        compatPartnerType: pairInfo.pairTypes[1],
+        invitedPartnerType: pairInfo.pairTypes[0],
+        invitedFromName: pairInfo.fromName || '',
+      }
+    }
+
+    // ?pair=INTJ 초대 링크 진입 → invitedPartnerType 보존 + 진단 유도
+    if (pairInfo.mode === 'invite' && pairInfo.partnerType) {
+      const nextPhase = s.phase === 'personaChat' && s.mbti && s.persona ? 'home' : s.phase
+      return {
+        ...s,
+        phase: nextPhase,
+        invitedPartnerType: pairInfo.partnerType,
+        invitedFromName: pairInfo.fromName || '',
+      }
+    }
+
     // 재방문 진입점: 페르소나 대화까지 갔던 유저는 Home으로
     if (s.phase === 'personaChat' && s.mbti && s.persona) return { ...s, phase: 'home' }
     return s
   })
   const [lastMeta, setLastMeta] = useState(null)
+  const [compatReturnPhase, setCompatReturnPhase] = useState('result')
 
   const isDebug =
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('debug') === '1'
@@ -52,7 +81,11 @@ export default function App() {
 
   // 4기질 테마 + 라이트/다크 테마를 document root에 반영
   const activeType =
-    state.phase === 'personaChat' ? state.persona?.type || state.mbti : state.mbti || state.persona?.type
+    state.phase === 'personaChat'
+      ? state.persona?.type || state.mbti
+      : state.phase === 'compatibility'
+        ? state.compatPrimaryType || state.mbti || state.invitedPartnerType
+        : state.mbti || state.invitedPartnerType || state.persona?.type
   const temperamentKey = getTemperamentKey(activeType)
 
   useEffect(() => {
@@ -75,10 +108,22 @@ export default function App() {
     update({ theme: state.theme === 'dark' ? 'light' : 'dark' })
   }
 
-  // 진단 상태만 초기화하고 재진단 (페르소나·친밀도·미션은 유지)
+  // 진단 상태만 초기화하고 재진단 (페르소나·친밀도·미션·초대 파트너는 유지)
   function retryDiagnosis() {
     const { diagMessages, askedIds, answers, scores, uncertainAxes, mbti } = initialState
     update({ diagMessages, askedIds, answers, scores, uncertainAxes, mbti, phase: 'diagnosis' })
+  }
+
+  function openCompatibility(partnerType = null, primaryOverride = null) {
+    const baseType = primaryOverride || state.mbti || 'INTJ'
+    const targetPartner =
+      partnerType || state.invitedPartnerType || state.compatPartnerType || MATCH[baseType] || 'ENFP'
+    setCompatReturnPhase(state.phase === 'compatibility' ? compatReturnPhase : state.phase)
+    update({
+      compatPrimaryType: primaryOverride || null,
+      compatPartnerType: targetPartner,
+      phase: 'compatibility',
+    })
   }
 
   // 친구 선택 시 기존 대화 기록(personaMessagesByType)을 보존!
@@ -136,11 +181,37 @@ export default function App() {
           scores={state.scores}
           answers={state.answers}
           uncertainAxes={state.uncertainAxes || []}
+          invitedPartnerType={state.invitedPartnerType}
+          invitedFromName={state.invitedFromName}
           onNext={() => update({ phase: 'personaPick' })}
           onRetry={retryDiagnosis}
+          onOpenCompatibility={(partner) => openCompatibility(partner)}
         />
       )
       break
+    case 'compatibility': {
+      const typeA = state.compatPrimaryType || state.mbti || 'INTJ'
+      const typeB = state.compatPartnerType || state.invitedPartnerType || MATCH[typeA] || 'ENFP'
+      const backTarget =
+        compatReturnPhase === 'home' && state.mbti
+          ? 'home'
+          : state.mbti
+            ? 'result'
+            : 'intro'
+      content = (
+        <CompatibilityView
+          typeA={typeA}
+          typeB={typeB}
+          fromName={typeB === state.invitedPartnerType ? state.invitedFromName : ''}
+          hasOwnDiagnosis={Boolean(state.mbti)}
+          onChangePartner={(nextPartner) => update({ compatPartnerType: nextPartner })}
+          onBack={() => update({ phase: backTarget, compatPrimaryType: null })}
+          onStartChat={(partnerType) => switchPersonaByType(partnerType)}
+          onStartDiagnosis={() => update({ phase: 'diagnosis', compatPrimaryType: null })}
+        />
+      )
+      break
+    }
     case 'personaPick':
       content = (
         <PersonaPicker
@@ -170,6 +241,7 @@ export default function App() {
           onContinue={() => update({ phase: 'personaChat' })}
           onSwitchPersona={switchPersonaByType}
           onRepick={() => update({ phase: 'personaPick' })}
+          onOpenCompatibility={(partner) => openCompatibility(partner)}
           onRestart={() => setState(resetState(state.theme))}
           onToggleMission={toggleMission}
           onAddMission={addMission}
@@ -239,8 +311,40 @@ export default function App() {
       )
   }
 
+  const showInviteBanner =
+    Boolean(state.invitedPartnerType) &&
+    (state.phase === 'intro' || state.phase === 'diagnosis' || state.phase === 'home')
+  const inviteSenderLabel = state.invitedFromName
+    ? `${state.invitedFromName}(${state.invitedPartnerType})`
+    : `${state.invitedPartnerType} 유형`
+
   return (
     <div className="app-frame">
+      {showInviteBanner && (
+        <div className="invite-banner" role="status">
+          <PersonaEmblem type={state.invitedPartnerType} size={26} />
+          <p className="invite-banner-text">
+            <strong>{inviteSenderLabel}</strong> 친구가 궁합 비교를 보냈어요! 1분 진단 후 궁합 리포트를 확인하세요
+          </p>
+          {state.mbti && (
+            <button
+              type="button"
+              className="invite-banner-btn"
+              onClick={() => openCompatibility(state.invitedPartnerType)}
+            >
+              바로 비교 ({state.mbti}×{state.invitedPartnerType})
+            </button>
+          )}
+          <button
+            type="button"
+            className="invite-banner-close"
+            aria-label="초대 배너 닫기"
+            onClick={() => update({ invitedPartnerType: null, invitedFromName: '' })}
+          >
+            ✕
+          </button>
+        </div>
+      )}
       <button
         type="button"
         className="theme-toggle"
